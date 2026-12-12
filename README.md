@@ -3,6 +3,7 @@
 A web app for iPhone and Android: scan a textbook page with the camera, and hear it read aloud with the phone's built-in voices.
 
 - On-device text recognition ([Tesseract.js](https://github.com/naptha/tesseract.js)) — photos are never uploaded
+- Scan a whole stack of pages first — reorder or remove them, and text recognition runs in the background while you keep scanning
 - Sentence-by-sentence reading with highlighting; tap any sentence to start there
 - Voice picker, speed control, text size, and an editor to fix misread words
 - Remembers the last scan and your place

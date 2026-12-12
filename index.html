@@ -41,15 +41,31 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 4px;display:none}
 .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 
-.pages{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
-.pg{flex:none;position:relative;width:64px;height:84px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
-.pg img{width:100%;height:100%;object-fit:cover}
-.pg span{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:12px;text-align:center}
+
+.stackhead{display:flex;align-items:baseline;justify-content:space-between;margin-top:14px}
+.stackhead h2{font-size:18px;margin:0}
+.stackhead span{font-size:14px;color:var(--muted)}
+.pages{display:flex;gap:10px;overflow-x:auto;padding:8px 2px 10px;scroll-snap-type:x proximity}
+.pg{flex:none;position:relative;width:76px;height:100px;border-radius:10px;overflow:hidden;border:2px solid var(--line);
+  background:var(--card);padding:0;scroll-snap-align:start}
+.pg img{width:100%;height:100%;object-fit:cover;display:block}
+.pg .n{position:absolute;left:0;right:0;bottom:0;background:#000b;color:#fff;font-size:13px;text-align:center;line-height:22px}
+.pg .st{position:absolute;top:4px;right:4px;min-width:22px;height:22px;border-radius:11px;font-size:13px;line-height:22px;
+  text-align:center;background:#000b;color:#fff;padding:0 5px}
+.pg.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pg.err .st{background:#c62828}
+.pg.add{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:28px;border-style:dashed;color:var(--muted)}
+.pg.add small{font-size:12px}
+.pgbar{display:none;flex-wrap:wrap;gap:8px;margin:0 0 8px}
+.pgbar.on{display:flex}
+.pgbar button{flex:1 1 auto}
 
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 .tools .sp{flex:1}
 #reader{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 22px;
   font-size:var(--fs);line-height:1.6;min-height:160px}
+#reader h3{font-size:14px;color:var(--muted);font-weight:600;margin:0 0 .5em;padding-top:.4em;border-top:1px solid var(--line)}
+#reader section:first-child h3{border-top:0;padding-top:0}
 #reader p{margin:0 0 .9em}
 #reader .s{border-radius:4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #reader .s.on{background:var(--hl);box-shadow:0 0 0 3px var(--hl)}
@@ -73,35 +89,44 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 
 <header><div class="wrap">
   <h1>Page Reader</h1>
-  <p>Snap a page. Hear it read aloud.</p>
+  <p>Scan your pages. Hear them read aloud.</p>
 </div></header>
 
 <main class="wrap">
   <div class="scan">
-    <label class="btn primary">📷 Scan page
+    <label class="btn primary">📷 Add page
       <input id="cam" type="file" accept="image/*" capture="environment">
     </label>
-    <label class="btn secondary">🖼️ From photos
+    <label class="btn secondary">🖼️ Add from photos
       <input id="lib" type="file" accept="image/*" multiple>
     </label>
   </div>
 
   <div class="bar" id="bar"><i id="barFill"></i></div>
-  <div class="status" id="status" role="status" aria-live="polite">Scans stay on your phone — nothing is uploaded.</div>
-  <div class="pages" id="pages"></div>
+  <div class="status" id="status" role="status" aria-live="polite">Scan as many pages as you like, then press Play. Scans stay on your phone.</div>
+
+  <div class="stackhead"><h2>Pages</h2><span id="count">None yet</span></div>
+  <div class="pages" id="pages" aria-label="Scanned pages"></div>
+  <div class="pgbar" id="pgbar">
+    <button id="pgLeft" aria-label="Move page earlier">◀ Move</button>
+    <button id="pgRight" aria-label="Move page later">Move ▶</button>
+    <button id="pgRead">Read from here</button>
+    <button id="pgRetry">Retry</button>
+    <button id="pgDel">Remove</button>
+  </div>
 
   <div class="tools">
     <button id="smaller" aria-label="Smaller text">A−</button>
     <button id="bigger" aria-label="Larger text">A+</button>
     <span class="sp"></span>
     <button id="edit">Edit text</button>
-    <button id="clear">Clear</button>
+    <button id="clear">Start over</button>
   </div>
 
-  <div id="reader" aria-live="off"><p class="empty">Scan a textbook page to begin. Tap any sentence to start reading from there.</p></div>
+  <div id="reader" aria-live="off"></div>
   <textarea id="editor" aria-label="Edit scanned text"></textarea>
 
-  <p class="tip">Tips: hold the phone flat over the page in good light, fill the frame with one page, and scan one column at a time if the book uses two columns. Use “Edit text” to fix any misread words.</p>
+  <p class="tip">Tips: hold the phone flat over the page in good light and fill the frame with one page. For two-column books, scan each column as its own page. Tap a page thumbnail to move, remove or start reading from it. Use “Edit text” to fix misread words.</p>
 </main>
 
 <div class="dock"><div class="wrap">
@@ -125,31 +150,36 @@ const $ = id => document.getElementById(id);
 const synth = window.speechSynthesis;
 const store = {
   get(k, d){ try { const v = localStorage.getItem('pr_'+k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v){ try { localStorage.setItem('pr_'+k, JSON.stringify(v)); } catch {} }
+  set(k, v){ try { localStorage.setItem('pr_'+k, JSON.stringify(v)); return true; } catch { return false; } }
 };
 
 /* ---------- state ---------- */
-let paras = [];        // array of arrays of sentence strings
-let flat = [];         // [{p, t}]
-let idx = 0;           // current sentence
+// page: {id, thumb (small data URL), paras: [string], status: 'queued'|'reading'|'done'|'error', file (memory only)}
+let pages = [];
+let flat = [];         // [{id, p, t}] — every sentence of every finished page, in page order
+let idx = 0;
 let playing = false;
-let token = 0;         // invalidates stale utterance callbacks
+let waiting = false;   // reached the end while later pages are still being scanned
+let token = 0;
 let voices = [];
 let worker = null;
+let busy = false;
 let wakeLock = null;
-let fs = store.get('fs', 20);
+let selId = null;
+let nextId = 1;
+let fs = 20;
 
 /* ---------- text cleanup ---------- */
 function cleanOCR(raw){
   let t = raw
     .replace(/\r/g, '')
-    .replace(/[ﬁ]/g, 'fi').replace(/[ﬂ]/g, 'fl')
-    .replace(/[|]/g, 'I')                         // common OCR swap
-    .replace(/(\w)[-­]\n\s*([a-z])/g, '$1$2'); // re-join hyphenated words across lines
+    .replace(/ﬁ/g, 'fi').replace(/ﬂ/g, 'fl')
+    .replace(/[|]/g, 'I')
+    .replace(/(\w)[-­]\n\s*([a-z])/g, '$1$2');
   return t.split(/\n\s*\n+/)
     .map(p => p.replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim())
-    .filter(p => p && !/^\d{1,4}$/.test(p))       // drop bare page numbers
-    .filter(p => /[A-Za-z]{2,}/.test(p));         // drop pure-noise lines
+    .filter(p => p && !/^\d{1,4}$/.test(p))
+    .filter(p => /[A-Za-z]{2,}/.test(p));
 }
 
 const segmenter = (window.Intl && Intl.Segmenter) ? new Intl.Segmenter('en', {granularity:'sentence'}) : null;
@@ -158,7 +188,6 @@ function sentences(p){
   if (segmenter) out = [...segmenter.segment(p)].map(s => s.segment.trim());
   else out = p.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [p];
   out = out.map(s => s.trim()).filter(Boolean);
-  // split very long sentences so speech engines don't cut out
   const res = [];
   for (const s of out){
     if (s.length <= 260) { res.push(s); continue; }
@@ -172,39 +201,139 @@ function sentences(p){
   return res;
 }
 
-function setText(paragraphs){
-  paras = paragraphs.map(sentences).filter(a => a.length);
-  flat = [];
-  paras.forEach((a, p) => a.forEach(t => flat.push({p, t})));
-  if (idx >= flat.length) idx = 0;
-  render();
-  store.set('paras', paragraphs);
-}
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+const pageNo = pg => pages.indexOf(pg) + 1;
+const pending = () => pages.some(p => p.status === 'queued' || p.status === 'reading');
 
-function esc(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+/* ---------- build & render ---------- */
+function rebuild(){
+  const cur = flat[idx];
+  flat = [];
+  for (const pg of pages){
+    if (pg.status !== 'done') continue;
+    pg.paras.forEach((para, p) => sentences(para).forEach(t => flat.push({id: pg.id, p, t})));
+  }
+  if (cur){
+    const j = flat.findIndex(f => f.id === cur.id && f.p === cur.p && f.t === cur.t);
+    if (j >= 0) idx = j;
+  }
+  if (idx >= flat.length) idx = Math.max(0, flat.length - 1);
+  render(); renderPages(); save(); updatePlay();
+}
 
 function render(){
   const r = $('reader');
-  if (!flat.length){
-    r.innerHTML = '<p class="empty">Scan a textbook page to begin. Tap any sentence to start reading from there.</p>';
+  if (!pages.length){
+    r.innerHTML = '<p class="empty">Add one or more pages to begin. When you’re ready, press Play — or tap any sentence to start reading from there.</p>';
     return;
   }
-  let i = 0;
-  r.innerHTML = paras.map(a => '<p>' + a.map(t => `<span class="s" data-i="${i++}">${esc(t)}</span>`).join(' ') + '</p>').join('');
-  highlight(playing ? idx : -1);
+  let i = 0, html = '';
+  for (const pg of pages){
+    html += `<section><h3>Page ${pageNo(pg)}</h3>`;
+    if (pg.status === 'done'){
+      if (!pg.paras.length) html += '<p class="empty">No text found on this page. Try retaking it with more light.</p>';
+      for (const para of pg.paras){
+        html += '<p>' + sentences(para).map(t => `<span class="s" data-i="${i++}">${esc(t)}</span>`).join(' ') + '</p>';
+      }
+    } else if (pg.status === 'error'){
+      html += '<p class="empty">This page couldn’t be read. Tap its thumbnail to retry or remove it.</p>';
+    } else {
+      html += `<p class="empty">${pg.status === 'reading' ? 'Reading this page…' : 'Waiting to be read…'}</p>`;
+    }
+    html += '</section>';
+  }
+  r.innerHTML = html;
+  highlight(playing || idx > 0 ? idx : -1, false);
 }
 
-function highlight(i){
+function renderPages(){
+  const icons = {queued:'…', reading:'⟳', done:'✓', error:'!'};
+  $('pages').innerHTML = pages.map(pg => `
+    <button class="pg${pg.id === selId ? ' sel' : ''}${pg.status === 'error' ? ' err' : ''}" data-id="${pg.id}"
+      aria-label="Page ${pageNo(pg)}, ${pg.status === 'done' ? 'ready' : pg.status}" aria-pressed="${pg.id === selId}">
+      ${pg.thumb ? `<img alt="" src="${pg.thumb}">` : ''}
+      <span class="st">${icons[pg.status] || ''}</span><span class="n">${pageNo(pg)}</span>
+    </button>`).join('') +
+    `<label class="pg add" aria-label="Add another page">+<small>Add</small>
+       <input type="file" accept="image/*" capture="environment" style="position:absolute;opacity:0;width:1px;height:1px"></label>`;
+  $('pages').querySelector('.add input').onchange = onPick;
+
+  const done = pages.filter(p => p.status === 'done').length;
+  $('count').textContent = pages.length
+    ? `${pages.length} page${pages.length > 1 ? 's' : ''}${done < pages.length ? ` · ${done} ready` : ''} · ${flat.length} sentences`
+    : 'None yet';
+
+  const pg = pages.find(p => p.id === selId);
+  $('pgbar').classList.toggle('on', !!pg);
+  if (pg){
+    const n = pages.indexOf(pg);
+    $('pgLeft').disabled = n === 0;
+    $('pgRight').disabled = n === pages.length - 1;
+    $('pgRead').disabled = !flat.some(f => f.id === pg.id);
+    $('pgRetry').style.display = pg.status === 'error' && pg.file ? '' : 'none';
+  }
+}
+
+function highlight(i, scroll = true){
   document.querySelectorAll('#reader .s.on').forEach(e => e.classList.remove('on'));
   if (i < 0) return;
   const el = document.querySelector(`#reader .s[data-i="${i}"]`);
   if (el){
     el.classList.add('on');
+    if (!scroll) return;
     const r = el.getBoundingClientRect();
     const dockTop = document.querySelector('.dock').getBoundingClientRect().top;
     if (r.top < 60 || r.bottom > dockTop - 20) el.scrollIntoView({block:'center', behavior:'smooth'});
   }
 }
+
+function save(){
+  const data = pages.filter(p => p.status === 'done').map(({thumb, paras}) => ({thumb, paras}));
+  if (!store.set('pages', data)) store.set('pages', data.map(({paras}) => ({thumb: '', paras}))); // out of space: drop thumbnails
+  store.set('idx', idx);
+}
+
+/* ---------- page actions ---------- */
+$('pages').onclick = e => {
+  const b = e.target.closest('.pg[data-id]');
+  if (!b) return;
+  const id = +b.dataset.id;
+  selId = selId === id ? null : id;
+  renderPages();
+};
+function selected(){ return pages.find(p => p.id === selId); }
+function movePage(d){
+  const pg = selected(); if (!pg) return;
+  if (playing) pause();
+  const n = pages.indexOf(pg), m = n + d;
+  if (m < 0 || m >= pages.length) return;
+  [pages[n], pages[m]] = [pages[m], pages[n]];
+  rebuild();
+}
+$('pgLeft').onclick = () => movePage(-1);
+$('pgRight').onclick = () => movePage(1);
+$('pgDel').onclick = () => {
+  const pg = selected(); if (!pg) return;
+  if (playing) pause();
+  pages.splice(pages.indexOf(pg), 1);
+  selId = null;
+  if (!flat.some(f => f.id !== pg.id)) idx = 0;
+  else if (flat[idx] && flat[idx].id === pg.id){ // was on the removed page: jump to the next page's start
+    const after = flat.findIndex((f, j) => j > idx && f.id !== pg.id);
+    idx = after < 0 ? 0 : after;
+  }
+  rebuild();
+  say(`Page removed.`);
+};
+$('pgRead').onclick = () => {
+  const pg = selected(); if (!pg) return;
+  const j = flat.findIndex(f => f.id === pg.id);
+  if (j >= 0) startAt(j);
+};
+$('pgRetry').onclick = () => {
+  const pg = selected(); if (!pg || !pg.file) return;
+  pg.status = 'queued'; rebuild(); pump();
+};
 
 /* ---------- voices ---------- */
 function loadVoices(){
@@ -241,7 +370,11 @@ async function keepAwake(on){
 
 function speakCurrent(){
   if (!playing) return;
-  if (idx >= flat.length){ stop(true); return; }
+  if (idx >= flat.length){
+    if (pending()){ waiting = true; say('Waiting for the next page to finish scanning…'); return; }
+    stop(true); return;
+  }
+  waiting = false;
   const my = ++token;
   const u = new SpeechSynthesisUtterance(flat[idx].t);
   const v = currentVoice();
@@ -259,22 +392,26 @@ function speakCurrent(){
 
 function startAt(i){
   if (!synth){ say('This browser has no speech voices available.'); return; }
-  if (!flat.length) return;
+  if (!flat.length){
+    if (!pending()){ say('Add a page first.'); return; }
+    idx = 0; token++; synth.cancel();
+    playing = true; waiting = true; updatePlay(); keepAwake(true);
+    say('Reading will start as soon as the first page is scanned…');
+    return;
+  }
   idx = Math.max(0, Math.min(i, flat.length - 1));
   token++; synth.cancel();
-  playing = true; updatePlay(); keepAwake(true);
-  // small delay: Android Chrome can drop an utterance queued right after cancel()
+  playing = true; waiting = false; updatePlay(); keepAwake(true);
   setTimeout(speakCurrent, 60);
 }
-
 function pause(){
-  playing = false; token++; synth.cancel(); updatePlay(); keepAwake(false);
-  highlight(idx); // keep place visible
+  playing = false; waiting = false; token++; synth.cancel(); updatePlay(); keepAwake(false);
+  highlight(idx, false);
 }
 function stop(finished){
-  playing = false; token++; if (synth) synth.cancel(); updatePlay(); keepAwake(false);
-  if (finished) { idx = 0; say('Finished reading.'); }
-  highlight(-1);
+  playing = false; waiting = false; token++; if (synth) synth.cancel(); keepAwake(false);
+  idx = 0; updatePlay(); highlight(-1); store.set('idx', 0);
+  if (finished) say('Finished reading.');
 }
 function updatePlay(){
   const b = $('play');
@@ -283,10 +420,10 @@ function updatePlay(){
 }
 
 $('play').onclick = () => playing ? pause() : startAt(idx);
-$('stop').onclick = () => { stop(false); idx = 0; updatePlay(); };
+$('stop').onclick = () => stop(false);
 $('rw').onclick = () => playing ? startAt(0) : (idx = 0, updatePlay(), highlight(-1));
-$('back').onclick = () => playing ? startAt(idx - 1) : (idx = Math.max(0, idx - 1), highlight(idx));
-$('fwd').onclick  = () => playing ? startAt(idx + 1) : (idx = Math.min(flat.length - 1, idx + 1), highlight(idx));
+$('back').onclick = () => playing ? startAt(idx - 1) : (idx = Math.max(0, idx - 1), updatePlay(), highlight(idx));
+$('fwd').onclick  = () => playing ? startAt(idx + 1) : (idx = Math.min(Math.max(0, flat.length - 1), idx + 1), updatePlay(), highlight(idx));
 $('reader').onclick = e => { const s = e.target.closest('.s'); if (s) startAt(+s.dataset.i); };
 $('rate').oninput = () => { $('rateVal').textContent = (+$('rate').value).toFixed(1) + '×'; store.set('rate', +$('rate').value); };
 $('rate').onchange = () => { if (playing) startAt(idx); };
@@ -297,27 +434,38 @@ function applyFs(){ document.documentElement.style.setProperty('--fs', fs + 'px'
 $('smaller').onclick = () => { fs = Math.max(14, fs - 2); applyFs(); };
 $('bigger').onclick  = () => { fs = Math.min(40, fs + 2); applyFs(); };
 
-/* ---------- edit / clear ---------- */
-let editing = false;
+/* ---------- edit / start over ---------- */
+let editing = false, editIds = [];
+const MARK = /^\s*=+\s*Page\s+\d+\s*=+\s*$/im;
 $('edit').onclick = () => {
   editing = !editing;
   if (editing){
     if (playing) pause();
-    $('editor').value = paras.map(a => a.join(' ')).join('\n\n');
+    const done = pages.filter(p => p.status === 'done');
+    editIds = done.map(p => p.id);
+    $('editor').value = done.map(p => `=== Page ${pageNo(p)} ===\n\n` + p.paras.join('\n\n')).join('\n\n');
     $('reader').style.display = 'none'; $('editor').style.display = 'block';
     $('edit').textContent = 'Done'; $('editor').focus();
   } else {
-    const ps = $('editor').value.split(/\n\s*\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const split = t => t.split(/\n\s*\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    let parts = $('editor').value.split(new RegExp(MARK.source, 'gim'));
+    if (parts.length && !parts[0].trim()) parts.shift();
+    const targets = editIds.map(id => pages.find(p => p.id === id)).filter(Boolean);
+    if (parts.length === targets.length) targets.forEach((pg, k) => pg.paras = split(parts[k]));
+    else if (targets.length){ // page markers were changed — keep all the text on the first page
+      targets.forEach((pg, k) => pg.paras = k ? [] : split(parts.join('\n\n')));
+    }
     $('editor').style.display = 'none'; $('reader').style.display = '';
-    $('edit').textContent = 'Edit text'; idx = 0; setText(ps); updatePlay();
+    $('edit').textContent = 'Edit text'; idx = 0; rebuild();
   }
 };
 $('clear').onclick = () => {
-  stop(false); idx = 0; setText([]); $('pages').innerHTML = ''; pageCount = 0; updatePlay();
-  say('Cleared.');
+  if (pages.length && !confirm('Remove all pages and start over?')) return;
+  stop(false); pages = []; selId = null; idx = 0; rebuild();
+  say('Ready for new pages.');
 };
 
-/* ---------- OCR ---------- */
+/* ---------- scanning ---------- */
 function say(msg){ $('status').textContent = msg; }
 function progress(p){
   $('bar').style.display = p == null ? 'none' : 'block';
@@ -330,33 +478,54 @@ async function getWorker(){
   say('Loading text recognition (first time only, ~10 MB)…'); progress(0.05);
   worker = await Tesseract.createWorker('eng', 1, {
     logger: m => {
-      if (m.status === 'recognizing text') { progress(m.progress); }
+      if (m.status === 'recognizing text') progress(m.progress);
       else if (/loading|initializ/.test(m.status) && typeof m.progress === 'number') progress(m.progress * 0.9);
     }
   });
   return worker;
 }
 
+async function decode(file){
+  try { return await createImageBitmap(file, {imageOrientation:'from-image'}); }
+  catch {
+    return await new Promise((res, rej) => {
+      const im = new Image(), url = URL.createObjectURL(file);
+      im.onload = () => { URL.revokeObjectURL(url); res(im); };
+      im.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Could not open that image.')); };
+      im.src = url;
+    });
+  }
+}
+const dims = src => [src.width || src.naturalWidth, src.height || src.naturalHeight];
+
+async function makeThumb(file){
+  try {
+    const src = await decode(file);
+    const [w0, h0] = dims(src), s = 160 / Math.max(w0, h0);
+    const c = document.createElement('canvas');
+    c.width = Math.round(w0 * s); c.height = Math.round(h0 * s);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    if (src.close) src.close();
+    return c.toDataURL('image/jpeg', 0.6);
+  } catch { return ''; }
+}
+
 // Downscale, grayscale and stretch contrast — helps a lot with phone photos.
 async function prepare(file){
-  let src;
-  try { src = await createImageBitmap(file, {imageOrientation:'from-image'}); }
-  catch {
-    src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
-  }
-  const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+  const src = await decode(file);
+  const [w0, h0] = dims(src);
   const scale = Math.min(1, 2400 / Math.max(w0, h0));
   const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const ctx = c.getContext('2d', {willReadFrequently:true});
   ctx.drawImage(src, 0, 0, w, h);
+  if (src.close) src.close();
   const img = ctx.getImageData(0, 0, w, h), d = img.data;
   const hist = new Uint32Array(256);
   for (let i = 0; i < d.length; i += 4){
     const g = (d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114) | 0;
     d[i] = g; hist[g]++;
   }
-  // find 2% / 98% luminance points and stretch between them
   const total = w * h; let lo = 0, hi = 255, acc = 0;
   for (let i = 0; i < 256; i++){ acc += hist[i]; if (acc > total * 0.02){ lo = i; break; } }
   acc = 0;
@@ -370,54 +539,75 @@ async function prepare(file){
   return c;
 }
 
-let pageCount = 0;
-let busy = false;
-async function handleFiles(files){
-  if (busy || !files.length) return;
+async function addFiles(files){
+  if (!files.length) return;
+  for (const file of files){
+    const pg = {id: nextId++, thumb: '', paras: [], status: 'queued', file};
+    pages.push(pg);
+    pg.thumb = await makeThumb(file);
+  }
+  rebuild();
+  const strip = $('pages'); strip.scrollLeft = strip.scrollWidth;
+  say(`${files.length > 1 ? files.length + ' pages' : 'Page ' + pages.length} added. Add another, or press Play when you’re ready.`);
+  pump();
+}
+
+// Reads queued pages one at a time in the background.
+async function pump(){
+  if (busy) return;
   busy = true;
-  if (playing) pause();
   try {
     const w = await getWorker();
-    const existing = paras.map(a => a.join(' '));
-    for (let n = 0; n < files.length; n++){
-      const f = files[n];
-      pageCount++;
-      const thumb = document.createElement('div'); thumb.className = 'pg';
-      const url = URL.createObjectURL(f);
-      thumb.innerHTML = `<img alt="Page ${pageCount}" src="${url}"><span>p${pageCount}</span>`;
-      $('pages').appendChild(thumb);
-      say(`Reading page ${pageCount}${files.length > 1 ? ` (${n+1} of ${files.length})` : ''}…`);
-      progress(0);
-      const canvas = await prepare(f);
-      const { data } = await w.recognize(canvas);
-      const ps = cleanOCR(data.text || '');
-      existing.push(...ps);
-      setText(existing);
-      if (!ps.length) say(`Couldn't find text on page ${pageCount}. Try more light, or hold the phone flatter.`);
+    let pg;
+    while ((pg = pages.find(p => p.status === 'queued'))){
+      pg.status = 'reading'; rebuild(); progress(0);
+      if (!playing) say(`Reading page ${pageNo(pg)}…`);
+      try {
+        const canvas = await prepare(pg.file);
+        const { data } = await w.recognize(canvas);
+        canvas.width = canvas.height = 0; // free memory on iOS
+        pg.paras = cleanOCR(data.text || '');
+        pg.status = 'done';
+      } catch (err){
+        console.error(err); pg.status = 'error';
+      }
+      if (!pages.includes(pg)) continue; // removed while reading
+      rebuild();
+      if (waiting && playing) speakCurrent();
     }
-    if (flat.length) say(`Ready — ${flat.length} sentences. Press Play or tap a sentence.`);
+    const bad = pages.filter(p => p.status === 'error').length;
+    if (!playing) say(bad ? `${bad} page${bad > 1 ? 's' : ''} couldn’t be read — tap to retry or remove.`
+                          : `All ${pages.length} page${pages.length > 1 ? 's' : ''} ready — ${flat.length} sentences. Press Play.`);
   } catch (err){
     console.error(err);
+    pages.forEach(p => { if (p.status === 'queued' || p.status === 'reading') p.status = 'error'; });
+    rebuild();
     say('Scan failed: ' + (err && err.message ? err.message : err));
   } finally {
-    progress(null); busy = false; updatePlay();
+    progress(null); busy = false;
+    if (pages.some(p => p.status === 'queued')) pump(); // pages added after an error
   }
 }
-$('cam').onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; };
-$('lib').onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; };
+function onPick(e){ addFiles([...e.target.files]); e.target.value = ''; }
+$('cam').onchange = onPick;
+$('lib').onchange = onPick;
 
 /* ---------- iOS / background handling ---------- */
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && playing && !synth.speaking) startAt(idx);
+  if (document.visibilityState === 'visible' && playing && !waiting && !synth.speaking) startAt(idx);
 });
 
 /* ---------- restore ---------- */
 fs = store.get('fs', 20); applyFs();
 $('rate').value = store.get('rate', 1); $('rate').oninput();
-setText(store.get('paras', []));
+let saved = store.get('pages', null);
+if (!saved){ const old = store.get('paras', []); saved = old.length ? [{thumb: '', paras: old}] : []; }
+pages = saved.map(s => ({id: nextId++, thumb: s.thumb || '', paras: s.paras || [], status: 'done', file: null}));
+idx = store.get('idx', 0);
+rebuild();
 idx = Math.min(store.get('idx', 0), Math.max(0, flat.length - 1));
 updatePlay();
-if (flat.length) say('Your last scan is loaded. Press Resume to pick up where you left off.');
+if (pages.length) say(`Your last ${pages.length > 1 ? pages.length + ' pages are' : 'page is'} loaded. Press ${idx > 0 ? 'Resume' : 'Play'}, or Start over for new pages.`);
 if (!synth) say('Speech isn’t supported in this browser. Try Safari on iPhone or Chrome on Android.');
 }
 </script>
