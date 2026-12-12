@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Page Reader</title>
+<meta name="description" content="Scan a textbook page with your phone camera and hear it read aloud with your phone's built-in voices.">
+<meta name="theme-color" content="#14365c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Page Reader">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#f6f3ec,#101418);--card:light-dark(#ffffff,#1a2027);
+  --ink:light-dark(#1b1f24,#e9edf1);--muted:light-dark(#5d6670,#9aa5b1);
+  --brand:#14365c;--accent:light-dark(#1f6feb,#6aa8ff);
+  --hl:light-dark(#ffe58a,#5a4a00);--line:light-dark(#e2ddd2,#2a323b);
+  --fs:20px}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding-bottom:calc(190px + env(safe-area-inset-bottom))}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+button,select,input{font:inherit}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,label.btn:focus-within{outline:3px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.45}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+header{background:var(--brand);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 0 18px}
+header h1{margin:0;font-size:26px;line-height:1.1}
+header p{margin:4px 0 0;opacity:.85;font-size:15px}
+
+.scan{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0}
+label.btn{display:flex;align-items:center;justify-content:center;gap:8px;min-height:56px;border-radius:14px;
+  font-weight:600;cursor:pointer;text-align:center;padding:0 10px}
+label.primary{background:var(--accent);color:#fff}
+label.secondary{background:var(--card);border:1px solid var(--line)}
+label.btn input{position:absolute;opacity:0;width:1px;height:1px}
+.status{font-size:15px;color:var(--muted);min-height:22px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0 4px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+
+.pages{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}
+.pg{flex:none;position:relative;width:64px;height:84px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.pg img{width:100%;height:100%;object-fit:cover}
+.pg span{position:absolute;left:0;right:0;bottom:0;background:#000a;color:#fff;font-size:12px;text-align:center}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.tools .sp{flex:1}
+#reader{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 18px 22px;
+  font-size:var(--fs);line-height:1.6;min-height:160px}
+#reader p{margin:0 0 .9em}
+#reader .s{border-radius:4px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#reader .s.on{background:var(--hl);box-shadow:0 0 0 3px var(--hl)}
+#reader .empty{color:var(--muted);font-size:17px}
+#editor{display:none;width:100%;min-height:50vh;border-radius:16px;border:1px solid var(--line);background:var(--card);
+  color:var(--ink);padding:14px;font-size:16px;line-height:1.5}
+
+.dock{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);
+  padding:10px 0 calc(10px + env(safe-area-inset-bottom));box-shadow:0 -6px 20px #0002}
+.ctrls{display:grid;grid-template-columns:1fr 1fr 1.6fr 1fr 1fr;gap:8px}
+.ctrls button{min-height:54px;font-size:22px;padding:0}
+#play{background:var(--accent);color:#fff;border:0;font-weight:700;font-size:20px}
+.opts{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin-top:10px;align-items:center}
+.opts select{width:100%;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px;font-size:16px}
+.rate{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted)}
+.rate input{flex:1;accent-color:var(--accent)}
+.tip{font-size:14px;color:var(--muted);margin:14px 0}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <h1>Page Reader</h1>
+  <p>Snap a page. Hear it read aloud.</p>
+</div></header>
+
+<main class="wrap">
+  <div class="scan">
+    <label class="btn primary">📷 Scan page
+      <input id="cam" type="file" accept="image/*" capture="environment">
+    </label>
+    <label class="btn secondary">🖼️ From photos
+      <input id="lib" type="file" accept="image/*" multiple>
+    </label>
+  </div>
+
+  <div class="bar" id="bar"><i id="barFill"></i></div>
+  <div class="status" id="status" role="status" aria-live="polite">Scans stay on your phone — nothing is uploaded.</div>
+  <div class="pages" id="pages"></div>
+
+  <div class="tools">
+    <button id="smaller" aria-label="Smaller text">A−</button>
+    <button id="bigger" aria-label="Larger text">A+</button>
+    <span class="sp"></span>
+    <button id="edit">Edit text</button>
+    <button id="clear">Clear</button>
+  </div>
+
+  <div id="reader" aria-live="off"><p class="empty">Scan a textbook page to begin. Tap any sentence to start reading from there.</p></div>
+  <textarea id="editor" aria-label="Edit scanned text"></textarea>
+
+  <p class="tip">Tips: hold the phone flat over the page in good light, fill the frame with one page, and scan one column at a time if the book uses two columns. Use “Edit text” to fix any misread words.</p>
+</main>
+
+<div class="dock"><div class="wrap">
+  <div class="ctrls">
+    <button id="back" aria-label="Previous sentence">⏮</button>
+    <button id="rw" aria-label="Back to start">↺</button>
+    <button id="play" aria-label="Play">▶ Play</button>
+    <button id="stop" aria-label="Stop">■</button>
+    <button id="fwd" aria-label="Next sentence">⏭</button>
+  </div>
+  <div class="opts">
+    <select id="voice" aria-label="Voice"><option>Loading voices…</option></select>
+    <label class="rate">Speed <input id="rate" type="range" min="0.5" max="2" step="0.05" value="1" aria-label="Speech speed"><b id="rateVal">1.0×</b></label>
+  </div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const synth = window.speechSynthesis;
+const store = {
+  get(k, d){ try { const v = localStorage.getItem('pr_'+k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem('pr_'+k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------- state ---------- */
+let paras = [];        // array of arrays of sentence strings
+let flat = [];         // [{p, t}]
+let idx = 0;           // current sentence
+let playing = false;
+let token = 0;         // invalidates stale utterance callbacks
+let voices = [];
+let worker = null;
+let wakeLock = null;
+let fs = store.get('fs', 20);
+
+/* ---------- text cleanup ---------- */
+function cleanOCR(raw){
+  let t = raw
+    .replace(/\r/g, '')
+    .replace(/[ﬁ]/g, 'fi').replace(/[ﬂ]/g, 'fl')
+    .replace(/[|]/g, 'I')                         // common OCR swap
+    .replace(/(\w)[-­]\n\s*([a-z])/g, '$1$2'); // re-join hyphenated words across lines
+  return t.split(/\n\s*\n+/)
+    .map(p => p.replace(/\s*\n\s*/g, ' ').replace(/\s{2,}/g, ' ').trim())
+    .filter(p => p && !/^\d{1,4}$/.test(p))       // drop bare page numbers
+    .filter(p => /[A-Za-z]{2,}/.test(p));         // drop pure-noise lines
+}
+
+const segmenter = (window.Intl && Intl.Segmenter) ? new Intl.Segmenter('en', {granularity:'sentence'}) : null;
+function sentences(p){
+  let out;
+  if (segmenter) out = [...segmenter.segment(p)].map(s => s.segment.trim());
+  else out = p.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [p];
+  out = out.map(s => s.trim()).filter(Boolean);
+  // split very long sentences so speech engines don't cut out
+  const res = [];
+  for (const s of out){
+    if (s.length <= 260) { res.push(s); continue; }
+    let cur = '';
+    for (const part of s.split(/(?<=[,;:])\s+/)){
+      if ((cur + ' ' + part).length > 220 && cur) { res.push(cur); cur = part; }
+      else cur = cur ? cur + ' ' + part : part;
+    }
+    if (cur) res.push(cur);
+  }
+  return res;
+}
+
+function setText(paragraphs){
+  paras = paragraphs.map(sentences).filter(a => a.length);
+  flat = [];
+  paras.forEach((a, p) => a.forEach(t => flat.push({p, t})));
+  if (idx >= flat.length) idx = 0;
+  render();
+  store.set('paras', paragraphs);
+}
+
+function esc(s){ return s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function render(){
+  const r = $('reader');
+  if (!flat.length){
+    r.innerHTML = '<p class="empty">Scan a textbook page to begin. Tap any sentence to start reading from there.</p>';
+    return;
+  }
+  let i = 0;
+  r.innerHTML = paras.map(a => '<p>' + a.map(t => `<span class="s" data-i="${i++}">${esc(t)}</span>`).join(' ') + '</p>').join('');
+  highlight(playing ? idx : -1);
+}
+
+function highlight(i){
+  document.querySelectorAll('#reader .s.on').forEach(e => e.classList.remove('on'));
+  if (i < 0) return;
+  const el = document.querySelector(`#reader .s[data-i="${i}"]`);
+  if (el){
+    el.classList.add('on');
+    const r = el.getBoundingClientRect();
+    const dockTop = document.querySelector('.dock').getBoundingClientRect().top;
+    if (r.top < 60 || r.bottom > dockTop - 20) el.scrollIntoView({block:'center', behavior:'smooth'});
+  }
+}
+
+/* ---------- voices ---------- */
+function loadVoices(){
+  voices = synth.getVoices().slice().sort((a, b) => {
+    const ae = a.lang.startsWith('en') ? 0 : 1, be = b.lang.startsWith('en') ? 0 : 1;
+    if (ae !== be) return ae - be;
+    const aq = /enhanced|premium|natural|neural/i.test(a.name) ? 0 : 1;
+    const bq = /enhanced|premium|natural|neural/i.test(b.name) ? 0 : 1;
+    return aq - bq || a.lang.localeCompare(b.lang) || a.name.localeCompare(b.name);
+  });
+  const sel = $('voice');
+  if (!voices.length){ sel.innerHTML = '<option value="">Default voice</option>'; return; }
+  const saved = store.get('voice', '');
+  sel.innerHTML = voices.map((v, i) => `<option value="${i}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
+  let pick = voices.findIndex(v => v.voiceURI === saved);
+  if (pick < 0) pick = voices.findIndex(v => v.default && v.lang.startsWith('en'));
+  if (pick < 0) pick = voices.findIndex(v => v.lang.startsWith('en'));
+  sel.value = String(Math.max(0, pick));
+}
+if (synth){
+  loadVoices();
+  synth.addEventListener ? synth.addEventListener('voiceschanged', loadVoices) : (synth.onvoiceschanged = loadVoices);
+  setTimeout(loadVoices, 700);
+}
+function currentVoice(){ return voices[+$('voice').value] || null; }
+
+/* ---------- speech ---------- */
+async function keepAwake(on){
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+    if (!on && wakeLock){ await wakeLock.release(); wakeLock = null; }
+  } catch {}
+}
+
+function speakCurrent(){
+  if (!playing) return;
+  if (idx >= flat.length){ stop(true); return; }
+  const my = ++token;
+  const u = new SpeechSynthesisUtterance(flat[idx].t);
+  const v = currentVoice();
+  if (v){ u.voice = v; u.lang = v.lang; }
+  u.rate = +$('rate').value;
+  u.onend = () => { if (my !== token || !playing) return; idx++; store.set('idx', idx); speakCurrent(); };
+  u.onerror = e => {
+    if (my !== token || !playing) return;
+    if (e.error === 'interrupted' || e.error === 'canceled') return;
+    idx++; speakCurrent();
+  };
+  highlight(idx);
+  synth.speak(u);
+}
+
+function startAt(i){
+  if (!synth){ say('This browser has no speech voices available.'); return; }
+  if (!flat.length) return;
+  idx = Math.max(0, Math.min(i, flat.length - 1));
+  token++; synth.cancel();
+  playing = true; updatePlay(); keepAwake(true);
+  // small delay: Android Chrome can drop an utterance queued right after cancel()
+  setTimeout(speakCurrent, 60);
+}
+
+function pause(){
+  playing = false; token++; synth.cancel(); updatePlay(); keepAwake(false);
+  highlight(idx); // keep place visible
+}
+function stop(finished){
+  playing = false; token++; if (synth) synth.cancel(); updatePlay(); keepAwake(false);
+  if (finished) { idx = 0; say('Finished reading.'); }
+  highlight(-1);
+}
+function updatePlay(){
+  const b = $('play');
+  b.textContent = playing ? '❚❚ Pause' : (idx > 0 && flat.length ? '▶ Resume' : '▶ Play');
+  b.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+}
+
+$('play').onclick = () => playing ? pause() : startAt(idx);
+$('stop').onclick = () => { stop(false); idx = 0; updatePlay(); };
+$('rw').onclick = () => playing ? startAt(0) : (idx = 0, updatePlay(), highlight(-1));
+$('back').onclick = () => playing ? startAt(idx - 1) : (idx = Math.max(0, idx - 1), highlight(idx));
+$('fwd').onclick  = () => playing ? startAt(idx + 1) : (idx = Math.min(flat.length - 1, idx + 1), highlight(idx));
+$('reader').onclick = e => { const s = e.target.closest('.s'); if (s) startAt(+s.dataset.i); };
+$('rate').oninput = () => { $('rateVal').textContent = (+$('rate').value).toFixed(1) + '×'; store.set('rate', +$('rate').value); };
+$('rate').onchange = () => { if (playing) startAt(idx); };
+$('voice').onchange = () => { const v = currentVoice(); if (v) store.set('voice', v.voiceURI); if (playing) startAt(idx); };
+
+/* ---------- font size ---------- */
+function applyFs(){ document.documentElement.style.setProperty('--fs', fs + 'px'); store.set('fs', fs); }
+$('smaller').onclick = () => { fs = Math.max(14, fs - 2); applyFs(); };
+$('bigger').onclick  = () => { fs = Math.min(40, fs + 2); applyFs(); };
+
+/* ---------- edit / clear ---------- */
+let editing = false;
+$('edit').onclick = () => {
+  editing = !editing;
+  if (editing){
+    if (playing) pause();
+    $('editor').value = paras.map(a => a.join(' ')).join('\n\n');
+    $('reader').style.display = 'none'; $('editor').style.display = 'block';
+    $('edit').textContent = 'Done'; $('editor').focus();
+  } else {
+    const ps = $('editor').value.split(/\n\s*\n+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+    $('editor').style.display = 'none'; $('reader').style.display = '';
+    $('edit').textContent = 'Edit text'; idx = 0; setText(ps); updatePlay();
+  }
+};
+$('clear').onclick = () => {
+  stop(false); idx = 0; setText([]); $('pages').innerHTML = ''; pageCount = 0; updatePlay();
+  say('Cleared.');
+};
+
+/* ---------- OCR ---------- */
+function say(msg){ $('status').textContent = msg; }
+function progress(p){
+  $('bar').style.display = p == null ? 'none' : 'block';
+  $('barFill').style.width = Math.round((p || 0) * 100) + '%';
+}
+
+async function getWorker(){
+  if (worker) return worker;
+  if (!window.Tesseract) throw new Error('The text-recognition library did not load. Check your connection and reload.');
+  say('Loading text recognition (first time only, ~10 MB)…'); progress(0.05);
+  worker = await Tesseract.createWorker('eng', 1, {
+    logger: m => {
+      if (m.status === 'recognizing text') { progress(m.progress); }
+      else if (/loading|initializ/.test(m.status) && typeof m.progress === 'number') progress(m.progress * 0.9);
+    }
+  });
+  return worker;
+}
+
+// Downscale, grayscale and stretch contrast — helps a lot with phone photos.
+async function prepare(file){
+  let src;
+  try { src = await createImageBitmap(file, {imageOrientation:'from-image'}); }
+  catch {
+    src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); });
+  }
+  const w0 = src.width || src.naturalWidth, h0 = src.height || src.naturalHeight;
+  const scale = Math.min(1, 2400 / Math.max(w0, h0));
+  const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d', {willReadFrequently:true});
+  ctx.drawImage(src, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4){
+    const g = (d[i] * 0.299 + d[i+1] * 0.587 + d[i+2] * 0.114) | 0;
+    d[i] = g; hist[g]++;
+  }
+  // find 2% / 98% luminance points and stretch between them
+  const total = w * h; let lo = 0, hi = 255, acc = 0;
+  for (let i = 0; i < 256; i++){ acc += hist[i]; if (acc > total * 0.02){ lo = i; break; } }
+  acc = 0;
+  for (let i = 255; i >= 0; i--){ acc += hist[i]; if (acc > total * 0.02){ hi = i; break; } }
+  const span = Math.max(1, hi - lo);
+  for (let i = 0; i < d.length; i += 4){
+    let g = ((d[i] - lo) * 255 / span) | 0; g = g < 0 ? 0 : g > 255 ? 255 : g;
+    d[i] = d[i+1] = d[i+2] = g;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+let pageCount = 0;
+let busy = false;
+async function handleFiles(files){
+  if (busy || !files.length) return;
+  busy = true;
+  if (playing) pause();
+  try {
+    const w = await getWorker();
+    const existing = paras.map(a => a.join(' '));
+    for (let n = 0; n < files.length; n++){
+      const f = files[n];
+      pageCount++;
+      const thumb = document.createElement('div'); thumb.className = 'pg';
+      const url = URL.createObjectURL(f);
+      thumb.innerHTML = `<img alt="Page ${pageCount}" src="${url}"><span>p${pageCount}</span>`;
+      $('pages').appendChild(thumb);
+      say(`Reading page ${pageCount}${files.length > 1 ? ` (${n+1} of ${files.length})` : ''}…`);
+      progress(0);
+      const canvas = await prepare(f);
+      const { data } = await w.recognize(canvas);
+      const ps = cleanOCR(data.text || '');
+      existing.push(...ps);
+      setText(existing);
+      if (!ps.length) say(`Couldn't find text on page ${pageCount}. Try more light, or hold the phone flatter.`);
+    }
+    if (flat.length) say(`Ready — ${flat.length} sentences. Press Play or tap a sentence.`);
+  } catch (err){
+    console.error(err);
+    say('Scan failed: ' + (err && err.message ? err.message : err));
+  } finally {
+    progress(null); busy = false; updatePlay();
+  }
+}
+$('cam').onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; };
+$('lib').onchange = e => { handleFiles([...e.target.files]); e.target.value = ''; };
+
+/* ---------- iOS / background handling ---------- */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && playing && !synth.speaking) startAt(idx);
+});
+
+/* ---------- restore ---------- */
+fs = store.get('fs', 20); applyFs();
+$('rate').value = store.get('rate', 1); $('rate').oninput();
+setText(store.get('paras', []));
+idx = Math.min(store.get('idx', 0), Math.max(0, flat.length - 1));
+updatePlay();
+if (flat.length) say('Your last scan is loaded. Press Resume to pick up where you left off.');
+if (!synth) say('Speech isn’t supported in this browser. Try Safari on iPhone or Chrome on Android.');
+}
+</script>
+</body>
+</html>

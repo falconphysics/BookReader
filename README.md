@@ -1,0 +1,16 @@
+# Page Reader
+
+A web app for iPhone and Android: scan a textbook page with the camera, and hear it read aloud with the phone's built-in voices.
+
+- On-device text recognition ([Tesseract.js](https://github.com/naptha/tesseract.js)) — photos are never uploaded
+- Sentence-by-sentence reading with highlighting; tap any sentence to start there
+- Voice picker, speed control, text size, and an editor to fix misread words
+- Remembers the last scan and your place
+
+## Use it
+
+Open the GitHub Pages site in Safari (iPhone) or Chrome (Android), then choose **Add to Home Screen**.
+
+To enable hosting: **Settings → Pages → Deploy from a branch → `main` / root**.
+
+For better iPhone voices, download Enhanced/Premium voices in **Settings → Accessibility → Spoken Content → Voices**.
