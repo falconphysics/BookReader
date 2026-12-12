@@ -89,7 +89,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
 
 <header><div class="wrap">
   <h1>Page Reader</h1>
-  <p>Scan your pages. Hear them read aloud.</p>
+  <p>Scan pages or open a PDF. Hear it read aloud.</p>
 </div></header>
 
 <main class="wrap">
@@ -97,8 +97,8 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
     <label class="btn primary">📷 Add page
       <input id="cam" type="file" accept="image/*" capture="environment">
     </label>
-    <label class="btn secondary">🖼️ Add from photos
-      <input id="lib" type="file" accept="image/*" multiple>
+    <label class="btn secondary">📄 Photos or PDF
+      <input id="lib" type="file" accept="image/*,application/pdf,.pdf" multiple>
     </label>
   </div>
 
@@ -126,7 +126,7 @@ label.btn input{position:absolute;opacity:0;width:1px;height:1px}
   <div id="reader" aria-live="off"></div>
   <textarea id="editor" aria-label="Edit scanned text"></textarea>
 
-  <p class="tip">Tips: hold the phone flat over the page in good light and fill the frame with one page. For two-column books, scan each column as its own page. Tap a page thumbnail to move, remove or start reading from it. Use “Edit text” to fix misread words.</p>
+  <p class="tip">Tips: hold the phone flat over the page in good light and fill the frame with one page. For two-column books, scan each column as its own page. PDFs with real text are read exactly; scanned PDFs go through text recognition. Tap a page thumbnail to move, remove or start reading from it. Use “Edit text” to fix misread words.</p>
 </main>
 
 <div class="dock"><div class="wrap">
@@ -270,7 +270,7 @@ function renderPages(){
     $('pgLeft').disabled = n === 0;
     $('pgRight').disabled = n === pages.length - 1;
     $('pgRead').disabled = !flat.some(f => f.id === pg.id);
-    $('pgRetry').style.display = pg.status === 'error' && pg.file ? '' : 'none';
+    $('pgRetry').style.display = pg.status === 'error' && (pg.file || pg.pdf) ? '' : 'none';
   }
 }
 
@@ -331,7 +331,7 @@ $('pgRead').onclick = () => {
   if (j >= 0) startAt(j);
 };
 $('pgRetry').onclick = () => {
-  const pg = selected(); if (!pg || !pg.file) return;
+  const pg = selected(); if (!pg || !(pg.file || pg.pdf)) return;
   pg.status = 'queued'; rebuild(); pump();
 };
 
@@ -515,11 +515,14 @@ async function prepare(file){
   const src = await decode(file);
   const [w0, h0] = dims(src);
   const scale = Math.min(1, 2400 / Math.max(w0, h0));
-  const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d', {willReadFrequently:true});
-  ctx.drawImage(src, 0, 0, w, h);
+  const c = document.createElement('canvas');
+  c.width = Math.round(w0 * scale); c.height = Math.round(h0 * scale);
+  c.getContext('2d', {willReadFrequently:true}).drawImage(src, 0, 0, c.width, c.height);
   if (src.close) src.close();
+  return enhance(c);
+}
+function enhance(c){
+  const w = c.width, h = c.height, ctx = c.getContext('2d', {willReadFrequently:true});
   const img = ctx.getImageData(0, 0, w, h), d = img.data;
   const hist = new Uint32Array(256);
   for (let i = 0; i < d.length; i += 4){
@@ -539,17 +542,126 @@ async function prepare(file){
   return c;
 }
 
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+
+// pdf.js loads only when a PDF is first chosen.
+let pdfjsReady = null;
+function loadPdfJs(){
+  if (!pdfjsReady) pdfjsReady = new Promise((res, rej) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      res(window.pdfjsLib);
+    };
+    sc.onerror = () => { pdfjsReady = null; rej(new Error('The PDF reader did not load. Check your connection and try again.')); };
+    document.head.appendChild(sc);
+  });
+  return pdfjsReady;
+}
+
+// "1-5, 8, 10-12" → sorted page numbers within 1..max
+function parseRange(str, max){
+  const out = new Set();
+  for (const part of String(str).split(',')){
+    const m = part.trim().match(/^(\d+)\s*(?:[-–]\s*(\d*))?$/);
+    if (!m) continue;
+    const a = +m[1], b = m[2] === undefined ? a : (m[2] === '' ? max : +m[2]);
+    for (let i = Math.max(1, Math.min(a, b)); i <= Math.min(max, Math.max(a, b)); i++) out.add(i);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+async function addPdf(file){
+  say(`Opening ${file.name || 'PDF'}…`); progress(0.1);
+  const lib = await loadPdfJs();
+  const doc = await lib.getDocument({data: new Uint8Array(await file.arrayBuffer())}).promise;
+  progress(null);
+  const n = doc.numPages;
+  let nums = Array.from({length: n}, (_, i) => i + 1);
+  if (n > 10){
+    const ans = prompt(`This PDF has ${n} pages. Which pages should be added? (e.g. 1-10, 14, 20-)`, `1-${Math.min(n, 10)}`);
+    if (ans === null) return 0;
+    nums = parseRange(ans, n);
+    if (!nums.length){ say('No valid pages chosen.'); return 0; }
+  }
+  for (const num of nums) pages.push({id: nextId++, thumb: '', paras: [], status: 'queued', file: null, pdf: {doc, num}});
+  return nums.length;
+}
+
 async function addFiles(files){
   if (!files.length) return;
+  let added = 0;
   for (const file of files){
+    if (isPdf(file)){
+      try { added += await addPdf(file); }
+      catch (err){ console.error(err); progress(null); say('Couldn’t open that PDF: ' + (err.message || err)); }
+      continue;
+    }
     const pg = {id: nextId++, thumb: '', paras: [], status: 'queued', file};
-    pages.push(pg);
+    pages.push(pg); added++;
     pg.thumb = await makeThumb(file);
   }
+  if (!added) return;
   rebuild();
   const strip = $('pages'); strip.scrollLeft = strip.scrollWidth;
-  say(`${files.length > 1 ? files.length + ' pages' : 'Page ' + pages.length} added. Add another, or press Play when you’re ready.`);
+  say(`${added > 1 ? added + ' pages' : 'Page ' + pages.length} added. Add more, or press Play when you’re ready.`);
   pump();
+}
+
+// Turn a PDF page's embedded text into lines and paragraphs, using positions on the page.
+async function pdfText(page){
+  const tc = await page.getTextContent();
+  let lines = [], cur = null;
+  for (const it of tc.items){
+    if (it.str === undefined) continue;
+    const y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+    if (!cur || Math.abs(y - cur.y) > h * 0.5) { cur = {y, h, s: ''}; lines.push(cur); }
+    cur.s += it.str;
+    if (it.hasEOL) cur = null;
+  }
+  lines = lines.filter(l => l.s.trim());
+  let text = '';
+  lines.forEach((l, i) => {
+    if (i){
+      const gap = Math.abs(lines[i-1].y - l.y);
+      text += gap > Math.max(l.h, lines[i-1].h) * 1.7 ? '\n\n' : '\n';
+    }
+    text += l.s.trim();
+  });
+  return text;
+}
+
+async function renderPdfPage(page, target){
+  const base = page.getViewport({scale: 1});
+  const vp = page.getViewport({scale: target / Math.max(base.width, base.height)});
+  const c = document.createElement('canvas');
+  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+  const ctx = c.getContext('2d', {willReadFrequently: true});
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+  await page.render({canvasContext: ctx, viewport: vp}).promise;
+  return c;
+}
+
+async function readPage(pg){
+  if (pg.pdf){
+    const page = await pg.pdf.doc.getPage(pg.pdf.num);
+    if (!pg.thumb){ const t = await renderPdfPage(page, 160); pg.thumb = t.toDataURL('image/jpeg', 0.6); }
+    const text = await pdfText(page);
+    if (text.replace(/\s/g, '').length > 40){ page.cleanup(); return cleanOCR(text); }  // digital PDF: use its text directly
+    const canvas = enhance(await renderPdfPage(page, 2400));                           // scanned PDF: OCR the image
+    page.cleanup();
+    return ocr(canvas);
+  }
+  return ocr(await prepare(pg.file));
+}
+
+async function ocr(canvas){
+  const w = await getWorker();
+  if (!playing) say(`Recognizing text…`);
+  const { data } = await w.recognize(canvas);
+  canvas.width = canvas.height = 0; // free memory on iOS
+  return cleanOCR(data.text || '');
 }
 
 // Reads queued pages one at a time in the background.
@@ -557,19 +669,16 @@ async function pump(){
   if (busy) return;
   busy = true;
   try {
-    const w = await getWorker();
     let pg;
     while ((pg = pages.find(p => p.status === 'queued'))){
       pg.status = 'reading'; rebuild(); progress(0);
       if (!playing) say(`Reading page ${pageNo(pg)}…`);
       try {
-        const canvas = await prepare(pg.file);
-        const { data } = await w.recognize(canvas);
-        canvas.width = canvas.height = 0; // free memory on iOS
-        pg.paras = cleanOCR(data.text || '');
+        pg.paras = await readPage(pg);
         pg.status = 'done';
       } catch (err){
         console.error(err); pg.status = 'error';
+        if (/did not load/.test(err.message || '')) say(err.message);
       }
       if (!pages.includes(pg)) continue; // removed while reading
       rebuild();
@@ -578,14 +687,8 @@ async function pump(){
     const bad = pages.filter(p => p.status === 'error').length;
     if (!playing) say(bad ? `${bad} page${bad > 1 ? 's' : ''} couldn’t be read — tap to retry or remove.`
                           : `All ${pages.length} page${pages.length > 1 ? 's' : ''} ready — ${flat.length} sentences. Press Play.`);
-  } catch (err){
-    console.error(err);
-    pages.forEach(p => { if (p.status === 'queued' || p.status === 'reading') p.status = 'error'; });
-    rebuild();
-    say('Scan failed: ' + (err && err.message ? err.message : err));
   } finally {
     progress(null); busy = false;
-    if (pages.some(p => p.status === 'queued')) pump(); // pages added after an error
   }
 }
 function onPick(e){ addFiles([...e.target.files]); e.target.value = ''; }
