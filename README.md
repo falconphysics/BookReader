@@ -11,7 +11,7 @@ A web app for iPhone and Android: scan a textbook page with the camera, and hear
 
 ## Use it
 
-Open the GitHub Pages site in Safari (iPhone) or Chrome (Android), then choose **Add to Home Screen**.
+Open the [GitHub Pages site](https://falconphysics.github.io/BookReader/) in Safari (iPhone) or Chrome (Android), then choose **Add to Home Screen**.
 
 To enable hosting: **Settings → Pages → Deploy from a branch → `main` / root**.
 
